@@ -6,9 +6,11 @@ import android.view.SurfaceHolder
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
-import kotlin.random.Random
 
 class GalaxyWallpaperService : WallpaperService() {
 
@@ -19,21 +21,24 @@ class GalaxyWallpaperService : WallpaperService() {
     inner class GalaxyEngine : Engine() {
 
         private val handler = Handler(Looper.getMainLooper())
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        private val paint = Paint(
+            Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+        )
+
         private var angle = 0f
         private var visible = false
 
-        private val stars = List(100) {
-            Triple(
-                Random.nextFloat(),
-                Random.nextFloat(),
-                Random.nextFloat() * 3f + 1f
+        private val galaxy: Bitmap? =
+            BitmapFactory.decodeResource(
+                this@GalaxyWallpaperService.resources,
+                R.drawable.galaxy
             )
-        }
 
         private val drawTask = object : Runnable {
             override fun run() {
                 drawFrame()
+
                 if (visible) {
                     handler.postDelayed(this, 40)
                 }
@@ -42,8 +47,12 @@ class GalaxyWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(isVisible: Boolean) {
             visible = isVisible
+
             handler.removeCallbacks(drawTask)
-            if (visible) handler.post(drawTask)
+
+            if (visible) {
+                handler.post(drawTask)
+            }
         }
 
         override fun onSurfaceChanged(
@@ -57,34 +66,45 @@ class GalaxyWallpaperService : WallpaperService() {
         }
 
         private fun drawFrame() {
+
             val holder = surfaceHolder
             var canvas: Canvas? = null
 
             try {
                 canvas = holder.lockCanvas() ?: return
 
-                canvas.drawColor(Color.rgb(3, 5, 20))
+                canvas.drawColor(Color.BLACK)
+
+                val bitmap = galaxy ?: return
 
                 val cx = canvas.width / 2f
                 val cy = canvas.height / 2f
 
+                val scale = minOf(
+                    canvas.width.toFloat() / bitmap.width,
+                    canvas.height.toFloat() / bitmap.height
+                )
+
+                val dst = RectF(
+                    cx - bitmap.width * scale / 2f,
+                    cy - bitmap.height * scale / 2f,
+                    cx + bitmap.width * scale / 2f,
+                    cy + bitmap.height * scale / 2f
+                )
+
                 canvas.save()
+
                 canvas.rotate(angle, cx, cy)
 
-                for (star in stars) {
-                    paint.color = Color.WHITE
-                    paint.alpha = (120 + star.third * 40)
-                        .toInt().coerceIn(0, 255)
-
-                    canvas.drawCircle(
-                        star.first * canvas.width,
-                        star.second * canvas.height,
-                        star.third,
-                        paint
-                    )
-                }
+                canvas.drawBitmap(
+                    bitmap,
+                    null,
+                    dst,
+                    paint
+                )
 
                 canvas.restore()
+
                 angle = (angle + 0.15f) % 360f
 
             } catch (_: Exception) {
@@ -98,6 +118,7 @@ class GalaxyWallpaperService : WallpaperService() {
         override fun onDestroy() {
             visible = false
             handler.removeCallbacks(drawTask)
+            galaxy?.recycle()
             super.onDestroy()
         }
     }
